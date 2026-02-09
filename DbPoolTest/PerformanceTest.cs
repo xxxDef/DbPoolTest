@@ -1,7 +1,12 @@
-﻿using DbPoolTest.Data;
+﻿using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using DbPoolTest.Data;
 using DbPoolTest.Models;
 using DbPoolTest.Services;
-using System.Diagnostics;
 
 namespace DbPoolTest
 {
@@ -19,7 +24,8 @@ namespace DbPoolTest
         public async Task RunAsync(CancellationToken ct)
         {
             // warming:
-            await _writer.Write(GenerateBatches(10, 10), ct);
+            var warmupBatches = GenerateBatches(10, 10);
+            await _writer.Write(warmupBatches, ct);
             
             Console.WriteLine("Starting DbContextPool performance test...");
             Console.WriteLine($"Total records: {TotalRecords}");
@@ -30,7 +36,8 @@ namespace DbPoolTest
 
             try
             {
-                await _writer.Write(GenerateBatches(TotalRecords, BatchSize), ct);
+                var batches = GenerateBatches(TotalRecords, BatchSize);
+                await _writer.Write(batches, ct);
 
                 stopwatch.Stop();
 
@@ -51,8 +58,8 @@ namespace DbPoolTest
             }
         }
 
-        private static async IAsyncEnumerable<IEnumerable<Record>> GenerateBatches(int totalRecords, int batchSize)
-        {
+        private static IEnumerable<List<Record>> GenerateBatches(int totalRecords, int batchSize)
+        {            
             for (int i = 0; i < totalRecords; i += batchSize)
             {
                 var batch = Enumerable.Range(i, Math.Min(batchSize, totalRecords - i))
@@ -66,8 +73,6 @@ namespace DbPoolTest
 
                 if (i % (totalRecords / 10) == 0)
                     Console.WriteLine($"Batch generated: {i + batch.Count} / {totalRecords}");
-
-                await Task.Yield();
             }
         }
     }

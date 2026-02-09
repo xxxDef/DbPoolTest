@@ -1,4 +1,7 @@
-﻿using DbPoolTest;
+﻿using System;
+using System.Threading;
+using System.Threading.Tasks;
+using DbPoolTest;
 using DbPoolTest.Data;
 using DbPoolTest.Services;
 using Microsoft.EntityFrameworkCore;
@@ -15,21 +18,13 @@ var host = Host.CreateDefaultBuilder(args)
     })
     .ConfigureServices((context, services) =>
     {
-        services.AddPooledDbContextFactory<ApplicationDbContext>(options =>
+        services.AddDbContext<ApplicationDbContext>(options =>
         {
             options.UseSqlServer(
                 connectionString,
                 sqlOptions => sqlOptions.EnableRetryOnFailure()
             );
-        }, poolSize: 10);
-
-        //services.AddDbContextFactory<ApplicationDbContext>(options =>
-        //         {
-        //             options.UseSqlServer(
-        //                 connectionString,
-        //                 sqlOptions => sqlOptions.EnableRetryOnFailure()
-        //             );
-        //         });
+        });
 
         services.AddSingleton<Writer>();
         services.AddSingleton<PerformanceTest>();
@@ -39,8 +34,7 @@ var host = Host.CreateDefaultBuilder(args)
 // Creating database schema on startup
 using (var scope = host.Services.CreateScope())
 {
-    var dbContextFactory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<ApplicationDbContext>>();
-    await using var context = await dbContextFactory.CreateDbContextAsync();
+    var context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
     await context.Database.EnsureCreatedAsync();
     Console.WriteLine("Database schema is ready\n");
 }

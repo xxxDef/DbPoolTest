@@ -1,44 +1,62 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Linq;
+using System.Runtime.CompilerServices;
+using System.Threading;
+using System.Threading.Tasks;
 using DbPoolTest.Data;
 using DbPoolTest.Models;
-using Microsoft.EntityFrameworkCore;
-using System.Collections.Concurrent;
-using System.Runtime.CompilerServices;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace DbPoolTest.Services
 {
     public class Writer
     {
-        private readonly IDbContextFactory<ApplicationDbContext> _dbContextFactory;
-        private readonly ConcurrentBag<int> _uniqueContextHashes = new();
+        private readonly IServiceProvider _serviceProvider;
+        private readonly ConcurrentBag<int> _uniqueContextHashes = new ConcurrentBag<int>();
 
-        public Writer(IDbContextFactory<ApplicationDbContext> dbContextFactory)
+        public Writer(IServiceProvider serviceProvider)
         {
-            _dbContextFactory = dbContextFactory;
+            _serviceProvider = serviceProvider;
         }
 
-        public async Task Write(IAsyncEnumerable<IEnumerable<Record>> batches, CancellationToken ct)
+        public async Task Write(IEnumerable<List<Record>> batches, CancellationToken ct)
         {
             _uniqueContextHashes.Clear();
 
-            await Parallel.ForEachAsync(batches,
-                new ParallelOptions { MaxDegreeOfParallelism = 10, CancellationToken = ct },
-                async (batch, ct) =>
+            var semaphore = new SemaphoreSlim(10);
+            var tasks = batches.Select(async batch =>
             {
-                await using var context = await _dbContextFactory.CreateDbContextAsync(ct);
+                await semaphore.WaitAsync(ct);
+                try
+                {
+                    await ProcessBatchAsync(batch, ct);
+                }
+                finally
+                {
+                    semaphore.Release();
+                }
+            }).ToList();
 
-                //int contextHash = RuntimeHelpers.GetHashCode(context);
-                //_uniqueContextHashes.Add(contextHash);
-
-                context.ChangeTracker.AutoDetectChangesEnabled = false;
-
-                await context.Records.AddRangeAsync(batch, ct);
-                await context.SaveChangesAsync(ct);
-
-                context.ChangeTracker.Clear();
-            });
+            await Task.WhenAll(tasks);
 
             int uniqueContextCount = _uniqueContextHashes.Distinct().Count();
             Console.WriteLine($"Unique DbContexts used from pool: {uniqueContextCount}");
+        }
+
+        private async Task ProcessBatchAsync(List<Record> batch, CancellationToken ct)
+        {
+            using var scope = _serviceProvider.CreateScope();
+            var context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+
+            int contextHash = RuntimeHelpers.GetHashCode(context);
+            _uniqueContextHashes.Add(contextHash);
+
+            context.ChangeTracker.AutoDetectChangesEnabled = false;
+
+            await context.Records.AddRangeAsync(batch, ct);
+            await context.SaveChangesAsync(ct);
         }
     }
 }

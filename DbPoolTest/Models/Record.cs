@@ -1,3 +1,5 @@
+using System;
+
 namespace DbPoolTest.Models
 {
     public class Record
