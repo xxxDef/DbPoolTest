@@ -23,7 +23,7 @@ namespace DbPoolTest.Services
 
         public async Task Write(IEnumerable<List<Record>> batches, CancellationToken ct)
         {
-            _uniqueContextHashes.Clear();
+           // _uniqueContextHashes.Clear();
 
             var semaphore = new SemaphoreSlim(10);
             var tasks = batches.Select(async batch =>
@@ -41,8 +41,8 @@ namespace DbPoolTest.Services
 
             await Task.WhenAll(tasks);
 
-            int uniqueContextCount = _uniqueContextHashes.Distinct().Count();
-            Console.WriteLine($"Unique DbContexts used from pool: {uniqueContextCount}");
+            //int uniqueContextCount = _uniqueContextHashes.Distinct().Count();
+            //Console.WriteLine($"Unique DbContexts used from pool: {uniqueContextCount}");
         }
 
         private async Task ProcessBatchAsync(List<Record> batch, CancellationToken ct)
@@ -50,8 +50,8 @@ namespace DbPoolTest.Services
             using var scope = _serviceProvider.CreateScope();
             var context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
 
-            int contextHash = RuntimeHelpers.GetHashCode(context);
-            _uniqueContextHashes.Add(contextHash);
+            //int contextHash = RuntimeHelpers.GetHashCode(context);
+            //_uniqueContextHashes.Add(contextHash);
 
             context.ChangeTracker.AutoDetectChangesEnabled = false;
 
