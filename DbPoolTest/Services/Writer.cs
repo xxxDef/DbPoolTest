@@ -48,7 +48,7 @@ namespace DbPoolTest.Services
         private async Task ProcessBatchAsync(List<Record> batch, CancellationToken ct)
         {
             using var scope = _serviceProvider.CreateScope();
-            var context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            using var context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
 
             //int contextHash = RuntimeHelpers.GetHashCode(context);
             //_uniqueContextHashes.Add(contextHash);
