@@ -1,0 +1,98 @@
+﻿using BenchmarkDotNet.Attributes;
+using BenchmarkDotNet.Jobs;
+using DbPoolTest.Data;
+using DbPoolTest.Models;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace DbPoolTest.Benchmarks;
+
+[MemoryDiagnoser]
+[SimpleJob(RuntimeMoniker.Net90)]
+public class NonPooledDbContextBenchmark
+{
+    private ServiceProvider _serviceProvider = null!;
+    private IDbContextFactory<ApplicationDbContext> _dbContextFactory = null!;
+
+    private IReadOnlyList<int> _batchIndexes = null!;
+
+    private const int BatchSize = 100;
+    private const int TotalRecords = 3_000_000;
+    private const int MaxDegreeOfParallelism = 10;
+
+    [GlobalSetup]
+    public void GlobalSetup()
+    {
+        _batchIndexes = CreateBatchIndexes();
+
+        var services = new ServiceCollection();
+
+        services.AddDbContextFactory<ApplicationDbContext>(options =>
+        {
+            options.UseSqlServer("Server=localhost;Database=BenchDbNonPooled;Trusted_Connection=True;TrustServerCertificate=True");
+        });
+
+        _serviceProvider = services.BuildServiceProvider();
+        _dbContextFactory = _serviceProvider.GetRequiredService<IDbContextFactory<ApplicationDbContext>>();
+    }
+
+    [IterationSetup]
+    public void ResetDatabase()
+    {
+        using var context = _dbContextFactory.CreateDbContext();
+        context.Database.ExecuteSqlRaw("TRUNCATE TABLE Records");
+    }
+
+    [Benchmark]
+    public async Task InsertNonPooled()
+    {
+        await Parallel.ForEachAsync(
+            _batchIndexes,
+            new ParallelOptions
+            {
+                MaxDegreeOfParallelism = MaxDegreeOfParallelism
+            },
+            InsertBatchAsync);
+    }
+
+    private async ValueTask InsertBatchAsync(
+        int batchIndex,
+        CancellationToken cancellationToken)
+    {
+        await using var context =
+            await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+
+        var batch = CreateBatch(batchIndex);
+
+        context.Records.AddRange(batch);
+        await context.SaveChangesAsync(cancellationToken);
+    }
+
+    private static List<Record> CreateBatch(int batchIndex)
+    {
+        var start = batchIndex * BatchSize;
+        var batch = new List<Record>(BatchSize);
+
+        for (int i = 0; i < BatchSize; i++)
+        {
+            batch.Add(new Record
+            {
+                Data = $"Record {start + i}"
+            });
+        }
+
+        return batch;
+    }
+
+    private static IReadOnlyList<int> CreateBatchIndexes()
+    {
+        var totalBatches = TotalRecords / BatchSize;
+        return Enumerable.Range(0, totalBatches).ToArray();
+    }
+
+    [GlobalCleanup]
+    public void GlobalCleanup()
+    {
+        _serviceProvider.Dispose();
+    }
+}

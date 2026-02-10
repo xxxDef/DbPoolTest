@@ -1,4 +1,5 @@
-﻿using DbPoolTest;
+﻿using BenchmarkDotNet.Running;
+using DbPoolTest;
 using DbPoolTest.Data;
 using DbPoolTest.Services;
 using Microsoft.EntityFrameworkCore;
@@ -6,7 +7,12 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
-var connectionString = "Server=.;Database=PoolTest;Trusted_Connection=True;MultipleActiveResultSets=true;TrustServerCertificate=true";
+BenchmarkSwitcher.FromAssembly(typeof(Program).Assembly).Run(args);
+return;
+
+//var connectionString = "Server=.;Database=BenchDbPooled;Trusted_Connection=True;MultipleActiveResultSets=true;TrustServerCertificate=true";
+//var connectionString = "Server=.;Database=BenchDbNonPooled;Trusted_Connection=True;MultipleActiveResultSets=true;TrustServerCertificate=true";
+var connectionString = "Server=.;Database=BenchDb;Trusted_Connection=True;MultipleActiveResultSets=true;TrustServerCertificate=true";
 
 var host = Host.CreateDefaultBuilder(args)
     .ConfigureLogging(logging =>
